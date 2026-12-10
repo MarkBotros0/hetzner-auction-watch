@@ -1,13 +1,13 @@
 # Hetzner auction watch
 
-Checks the Hetzner Server Auction every minute: cron-job.org calls a small
-Flask app on Vercel (`app.py`, `GET /api/check` runs `watch.py`), and it sends a phone
+Checks the Hetzner Server Auction every minute: a cron job on the devbox (the
+Hetzner server itself) runs `watch.py`, and it sends a phone
 notification (via ntfy) only when a new upgrade over the current server shows
 up, or the same server as the current one is listed for less than you pay.
 Once a day at 12:00 Cairo time (`REPORT_HOUR`) it also sends a **silent** note (ntfy `min` priority: no sound,
 vibration or pop-up) with the closest match: the top upgrade, or else the
-cheapest near-miss and the rule it failed. Each run's report is the function's
-response (visible in cron-job.org's history). Tapping a notification opens the
+cheapest near-miss and the rule it failed. Each run's report is appended to
+`~/logs/hetzner-watch.log`. Tapping a notification opens the
 auction filtered to that one server (`https://www.hetzner.com/sb/?freetext=<Id>`).
 
 It is read-only: it never buys, reserves, cancels or logs in.
@@ -42,33 +42,32 @@ that fails just one rule) and why it failed.
 
 ## Setup
 
+It ran on Vercel (`app.py`, called every minute by cron-job.org) until
+2026-11-07, when that used up the Vercel free quota. It now runs from the
+devbox's crontab; `app.py` and the Vercel project are kept but no longer called.
+
 1. **Phone alerts.** Install the free **ntfy** app (iOS / Android), tap **+**
    and subscribe to a hard-to-guess topic, for example
-   `hetzner-watch-7185a65316c3`. Anyone who knows the name can read it, so keep it private.
+   `hetzner-watch-7185a65316c3` (an example, not the real one). Anyone who knows
+   the name can read it, so keep it private.
 
-2. **Vercel project.** On vercel.com click **Add New → Project**, import the
-   `hetzner-auction-watch` GitHub repo and deploy it (Vercel detects the Flask app in `app.py`; no build settings needed).
-   Every push to `main` redeploys it.
-
-3. **State store.** In the project open **Storage → Create Database → Upstash
-   for Redis** (free plan) and connect it to the project. This adds
-   `KV_REST_API_URL` / `KV_REST_API_TOKEN`; already-notified servers are kept there.
-
-4. **Environment variables** (project **Settings → Environment Variables**, Production):
+2. **Settings.** `~/.config/devbox-crons/hetzner-auction-watch.env` (mode 600):
    - `NTFY_TOPIC`: your ntfy topic name
-   - `CRON_SECRET`: a long random string (only callers that send it can run a check)
+   - `KV_REST_API_URL` / `KV_REST_API_TOKEN` (optional): the Upstash Redis store
+     that keeps already-notified servers. Without them state lives in `state.json`
+     (gitignored), and the first run may re-send alerts already sent.
 
-   Then **Deployments → ⋯ → Redeploy** so the function picks them up.
+3. **Runner.** `~/.config/devbox-crons/hetzner-check.sh` loads that file and runs
+   `python3 -I watch.py` in this folder, and `crontab -e` calls it every minute:
 
-5. **Run it every minute.** On cron-job.org create (or edit) a job:
-   URL `https://<your-project>.vercel.app/api/check`, every minute, method GET,
-   and under **Advanced → Headers** add `Authorization: Bearer <CRON_SECRET>`.
-   A `200` response is a successful check; open a run's details in cron-job.org
-   to read its report.
+   ```
+   * * * * * /home/mark/.config/devbox-crons/hetzner-check.sh >> /home/mark/logs/hetzner-watch.log 2>&1
+   ```
 
-To test locally without Vercel: `python watch.py` for one check, or `python app.py`
-and open http://127.0.0.1:5000/api/check (both keep state in `state.json`,
-and only print the notification unless `NTFY_TOPIC` is set).
+   A nightly crontab line trims the log to its last 20,000 lines.
+
+To test by hand: `python3 watch.py` for one check (it only prints the
+notification unless `NTFY_TOPIC` is set).
 
 ## Good to know
 
@@ -78,7 +77,9 @@ and only print the notification unless `NTFY_TOPIC` is set).
   you get an alert again only if one gets $3+ cheaper. Delete the key to be
   alerted about everything again.
 - The daily note is sent by the first successful run at or after 12:00 Cairo
-  time, so a missed or failed run only delays it by a minute.
+  time, so a missed run only delays it by a minute. If ntfy refuses it (e.g.
+  `429` when its rate limit is hit), the failure is logged and the day is marked
+  done, so it isn't retried every minute.
 - If a server with a CPU the script doesn't know fits the other rules, it's
   listed under "Unrecognised CPUs" in the report. Add it to `CPUS` in
   `watch.py` with its PassMark score to include it.
@@ -88,5 +89,5 @@ and only print the notification unless `NTFY_TOPIC` is set).
   migrate, then cancel the old one. Price drops are shown with their exact
   time in `TIMEZONE` (Africa/Cairo); the feed doesn't say how much a drop will be.
 - To change the rules (budget, RAM, etc.) edit the settings at the top of `watch.py`
-  and push; Vercel redeploys automatically.
-- To stop: pause the cron job on cron-job.org.
+  and save; the next cron run (within a minute) uses it. Commit and push to keep it.
+- To stop: comment out the `hetzner-check.sh` line with `crontab -e`.
