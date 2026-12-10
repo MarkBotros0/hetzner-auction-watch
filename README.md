@@ -22,9 +22,9 @@ It replaced a Ryzen 7 PRO 1700X (FSN1, $61.90/mo).
 
 ## What counts as an upgrade
 
-The goal is a clear upgrade over the 3900, not just any server. A server matches when it has:
+The goal is any upgrade over the 3900, however small. A server matches when it has:
 
-- CPU at least ~42,000 PassMark (≥ ~40% faster than the 3900); old i7/Xeon E3/E-2xxx/Xeon W-2145/Ryzen 5 3600/Ryzen 7 1700X etc. are skipped
+- a CPU faster than the 3900 (PassMark above ~30,500), by any margin; slower ones (old i7/Xeon E3/E-2xxx/Ryzen 5 3600/Ryzen 7 1700X etc.) are skipped
 - 64 GB+ RAM, 2+ NVMe SSDs of any size (SATA SSDs and HDDs don't count)
 - no setup fee, total ≤ $80/month excl. VAT including the IPv4 address
 

@@ -18,6 +18,7 @@ import datetime as dt
 import json
 import os
 import re
+import socket
 import sys
 import time
 import urllib.parse
@@ -55,7 +56,7 @@ SAME_MIN_SSD_GB = 512
 # All prices shown are USD excl. VAT, with EUR in brackets.
 VAT_RATE = 0.19
 LAPTOP_PASSMARK = 25800    # Intel i7-13700H
-MIN_PASSMARK = 42000       # >= ~40% faster than the 3900
+MIN_PASSMARK = CURRENT_PASSMARK + 1  # any CPU faster than the 3900
 MIN_RAM_GB = 64            # no less than the current server
 MIN_NVME_COUNT = 2         # NVMe SSDs of any size - SATA SSDs and HDDs don't count
 MAX_TOTAL_USD = 80.00      # server + IPv4, per month, excl. VAT
@@ -169,6 +170,20 @@ def save_state(state):
         f.write("\n")
 
 
+class ipv4_only:
+    """Resolve hosts to IPv4 only inside this block. ntfy.sh counts its free daily
+    message quota per IPv6 block, which this server shares with other Hetzner
+    hosts that use it up; its own IPv4 address has the quota to itself."""
+
+    def __enter__(self):
+        self.orig = socket.getaddrinfo
+        socket.getaddrinfo = lambda host, port, family=0, *a, **k: self.orig(
+            host, port, socket.AF_INET, *a, **k)
+
+    def __exit__(self, *exc):
+        socket.getaddrinfo = self.orig
+
+
 def notify(title, body, click=AUCTION_URL, priority="high", buttons=()):
     """Tapping the notification opens `click`; `buttons` are (label, url) pairs (max 3)."""
     actions = "; ".join(f"view, {label.replace(',', '')}, {url}" for label, url in buttons[:3])
@@ -185,7 +200,7 @@ def notify(title, body, click=AUCTION_URL, priority="high", buttons=()):
         data=body.encode("utf-8"),
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with ipv4_only(), urllib.request.urlopen(req, timeout=20) as r:
         log(f"ntfy: HTTP {r.status}")
 
 
