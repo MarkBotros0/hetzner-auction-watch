@@ -71,8 +71,8 @@ notification unless `NTFY_TOPIC` is set).
 
 ## Good to know
 
-- If the auction feed can't be fetched, the run stays silent and returns
-  `502` with "Check failed" in its report.
+- If the auction feed can't be fetched, the run stays silent: it logs
+  "Check failed" with the error and exits with status 1; the next minute's run tries again.
 - Already-notified servers are stored in Redis (key `hetzner-auction-watch:state`);
   you get an alert again only if one gets $3+ cheaper. Delete the key to be
   alerted about everything again.
