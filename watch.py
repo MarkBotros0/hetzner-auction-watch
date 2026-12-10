@@ -261,14 +261,21 @@ def vs_laptop(mark):
     return f"~{abs(pct)}% {'faster' if pct > 0 else 'slower'}"
 
 
+def than(phrase, who):
+    """'~3% faster' + 'your 3900' -> '3% faster than your 3900' ('the same as' when equal)."""
+    phrase = phrase.lstrip("~")
+    return f"{phrase} {'as' if phrase == 'about the same' else 'than'} {who}"
+
+
 def vs_current(mark):
-    """Speed vs the current server, e.g. '~2.5x faster'."""
-    ratio = round(mark / CURRENT_PASSMARK, 1)
-    if ratio == 1:
+    """Speed vs the current server: '~3% faster' below 1.5x, '~2.5x faster' above."""
+    if mark == CURRENT_PASSMARK:
         return "about the same"
-    if ratio > 1:
-        return f"~{ratio:g}x faster"
-    return f"~{round(CURRENT_PASSMARK / mark, 1):g}x slower"
+    fast, slow = max(mark, CURRENT_PASSMARK), min(mark, CURRENT_PASSMARK)
+    word = "faster" if mark > CURRENT_PASSMARK else "slower"
+    if fast / slow >= 1.5:
+        return f"~{round(fast / slow, 1):g}x {word}"
+    return f"~{max(1, round((fast / slow - 1) * 100))}% {word}"
 
 
 def price_diff(usd_total):
@@ -438,7 +445,7 @@ def main():
             r = new[0]
             advice = (f"Worth switching to #{r['id']} (best speed per dollar):\n"
                       f"💻 {short_cpu(r['cpu'])} · 🧠 {r['ram']} RAM · 💾 {r['disks']}\n"
-                      f"⚡ {vs_current(r['mark']).lstrip('~')} than your {CURRENT_SHORT} · "
+                      f"⚡ {than(vs_current(r['mark']), f'your {CURRENT_SHORT}')} · "
                       f"💵 {price_diff(r['usd'])}/mo vs now")
         else:
             advice = f"Same hardware as yours for ${CURRENT_USD - top['usd']:.2f}/mo less."
@@ -481,9 +488,6 @@ def details(r):
 
 def card(r):
     """One server as a short block of lines for phone notifications."""
-    def than(phrase, who):
-        phrase = phrase.lstrip("~")
-        return f"{phrase} {'as' if phrase == 'about the same' else 'than'} {who}"
     drop = r["drop"] if r["drop"] == "fixed price" else f"next drop {r['drop']}"
     lines = [f"❌ {r['why']}"] if r.get("why") else []
     return "\n".join(lines + [
