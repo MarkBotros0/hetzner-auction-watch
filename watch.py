@@ -440,7 +440,12 @@ def main():
     local_now = dt.datetime.fromtimestamp(now, LOCAL_TZ)
     today = local_now.date().isoformat()
     if local_now.hour >= REPORT_HOUR and state.get("last_report") != today:
-        daily_report(matches, near)
+        # Mark the day done even if ntfy refuses (e.g. 429): a silent report isn't worth
+        # retrying every minute, and the retries would keep ntfy's rate limit tripped.
+        try:
+            daily_report(matches, near)
+        except Exception as e:
+            log(f"daily report not sent: {e}")
         state["last_report"] = today
         save_state(state)
 
