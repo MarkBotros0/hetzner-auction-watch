@@ -43,6 +43,9 @@ REDIS_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_RED
 CURRENT_CPU = "Ryzen 9 3900"
 CURRENT_SHORT = "3900"
 CURRENT_PASSMARK = 30500
+CURRENT_CT = "12/24"       # cores/threads
+CURRENT_RAM = "64 GB ECC"
+CURRENT_DISKS = "2× 512 GB NVMe"
 CURRENT_USD = 67.90        # per month excl. VAT, incl. IPv4
 # Also alert when the same server (Ryzen 9 3900, not the 3900X, 64 GB+ RAM,
 # 2+ NVMe SSDs of 512 GB+, no setup fee) is listed for less than CURRENT_USD.
@@ -113,6 +116,33 @@ CPUS = {
     # Intel Xeon (only the fast ones; E3/E5/E-2xxx are excluded below)
     "xeon w-2295": (30000, "18/36"), "xeon gold 5412u": (42000, "24/48"),
 }
+
+# Approximate PassMark single-thread ratings for the same CPUs (one core's speed:
+# what builds, tests, Node and Python mostly feel). Shown next to the multi-core
+# score; the upgrade rule still uses the multi-core score (MIN_PASSMARK).
+CPU_SINGLE = {
+    "ryzen 5 5600": 3270, "ryzen 5 5600x": 3360, "ryzen 5 7600": 3950, "ryzen 5 7600x": 4150,
+    "ryzen 5 9600": 4400, "ryzen 5 9600x": 4500,
+    "ryzen 7 3700x": 2650, "ryzen 7 3800x": 2730, "ryzen 7 5700g": 3240, "ryzen 7 5700x": 3330,
+    "ryzen 7 5800x": 3450, "ryzen 7 5800x3d": 3220, "ryzen 7 7700": 4000, "ryzen 7 7700x": 4200,
+    "ryzen 7 8700ge": 3700, "ryzen 7 8700g": 3900, "ryzen 7 9700x": 4600,
+    "ryzen 9 3900": 2640, "ryzen 9 3900x": 2700, "ryzen 9 3950x": 2730, "ryzen 9 5900": 3300,
+    "ryzen 9 5900x": 3480, "ryzen 9 5950x": 3480, "ryzen 9 7900": 4000, "ryzen 9 7900x": 4200,
+    "ryzen 9 7900x3d": 4100, "ryzen 9 7950x": 4300, "ryzen 9 7950x3d": 4200,
+    "ryzen 9 9900x": 4650, "ryzen 9 9950x": 4700,
+    "i5-12500": 3500, "i5-12600": 3600, "i5-12600k": 3950, "i5-13500": 3750, "i5-13600": 3850,
+    "i5-13600k": 4250, "i5-14500": 3850, "i5-14600": 3950,
+    "i7-12700": 3800, "i7-12700k": 4000, "i7-13700": 4000, "i7-13700k": 4400,
+    "i7-14700": 4150, "i7-14700k": 4500,
+    "i9-10900": 2950, "i9-10900k": 3150, "i9-11900": 3500, "i9-11900k": 3700,
+    "i9-12900": 3950, "i9-12900k": 4150, "i9-13900": 4100, "i9-13900k": 4650,
+    "i9-14900": 4250, "i9-14900k": 4750,
+    "epyc 7281": 1550, "epyc 7351p": 1750, "epyc 7313p": 2650, "epyc 7401p": 1900,
+    "epyc 7443p": 2600, "epyc 7502p": 2350, "epyc 7543p": 2650, "epyc 9254": 2900,
+    "epyc 9354p": 3100, "epyc 4464p": 3900, "epyc 4564p": 3950,
+    "xeon w-2295": 2700, "xeon gold 5412u": 2900,
+}
+CURRENT_SINGLE = CPU_SINGLE["ryzen 9 3900"]
 
 try:
     LOCAL_TZ = zoneinfo.ZoneInfo(TIMEZONE)
@@ -243,15 +273,15 @@ def norm_cpu(name):
 def cpu_info(name):
     n = norm_cpu(name)
     if EXCLUDE.search(n):
-        return "excluded", None, None
+        return "excluded", None, None, None
     best = None
     for key, (mark, ct) in CPUS.items():
         if re.search(r"(?<![\w-])" + re.escape(key) + r"(?![\w])", n):
             if best is None or len(key) > len(best[0]):
                 best = (key, mark, ct)
     if best is None:
-        return "unknown", None, None
-    return "known", best[1], best[2]
+        return "unknown", None, None, None
+    return "known", best[1], best[2], CPU_SINGLE.get(best[0])
 
 
 def vs_laptop(mark):
@@ -267,15 +297,23 @@ def than(phrase, who):
     return f"{phrase} {'as' if phrase == 'about the same' else 'than'} {who}"
 
 
-def vs_current(mark):
+def vs_current(mark, base=CURRENT_PASSMARK):
     """Speed vs the current server: '~3% faster' below 1.5x, '~2.5x faster' above."""
-    if mark == CURRENT_PASSMARK:
+    if mark == base:
         return "about the same"
-    fast, slow = max(mark, CURRENT_PASSMARK), min(mark, CURRENT_PASSMARK)
-    word = "faster" if mark > CURRENT_PASSMARK else "slower"
+    fast, slow = max(mark, base), min(mark, base)
+    word = "faster" if mark > base else "slower"
     if fast / slow >= 1.5:
         return f"~{round(fast / slow, 1):g}x {word}"
     return f"~{max(1, round((fast / slow - 1) * 100))}% {word}"
+
+
+def speed(r):
+    """Both scores vs the current server, e.g. '3% faster multi-core, 42% faster single-core'."""
+    parts = [f"{vs_current(r['mark']).lstrip('~')} multi-core"]
+    if r.get("single"):
+        parts.append(f"{vs_current(r['single'], CURRENT_SINGLE).lstrip('~')} single-core")
+    return ", ".join(parts)
 
 
 def price_diff(usd_total):
@@ -342,13 +380,16 @@ def main():
         total_eur = eur(prices.get("monthly")) + eur(s.get("IPPrices", {}).get("monthly"))
         disks = " + ".join(t for t in (disks_text(nvme), disks_text(sata, "SATA SSD"),
                                        disks_text(drives.get("hdd") or [], "HDD")) if t) or "no disks"
-        kind, mark, ct = cpu_info(name)
+        kind, mark, ct, single = cpu_info(name)
         row = {
             "id": str(s["Id"]),
             "cpu": name,
             "ct": ct or "?",
             "mark": mark,
+            "single": single,
             "ram": f"{ram} GB{' ECC' if hw.get('RAM', {}).get('ecc') else ''}",
+            "ram_gb": ram,
+            "ecc": bool(hw.get("RAM", {}).get("ecc")),
             "disks": disks,
             "usd": round(total_usd, 2),
             "eur": round(total_eur, 2),
@@ -409,7 +450,7 @@ def main():
         md.append("|---|---|---|---|---|---|---|---|---|---|---|")
         for r in matches[:TABLE_ROWS]:
             md.append(
-                f"| [{r['id']}]({r['link']}) | {r['cpu']} ({r['ct']}) | {vs_current(r['mark'])} "
+                f"| [{r['id']}]({r['link']}) | {r['cpu']} ({r['ct']}) | {speed(r)} "
                 f"| {vs_laptop(r['mark'])} | {r['ram']} | {r['disks']} "
                 f"| ${r['usd']:.2f} (€{r['eur']:.2f}) | {price_diff(r['usd'])}/mo | {r['dc']} "
                 f"| {r['drop']} | {'yes' if r['new'] else 'no'} |"
@@ -443,10 +484,7 @@ def main():
                  f"({price_diff(top['usd'])} vs your {CURRENT_SHORT}) (#{top['id']})")
         if new:
             r = new[0]
-            advice = (f"Worth switching to #{r['id']} (best speed per dollar):\n"
-                      f"💻 {short_cpu(r['cpu'])} · 🧠 {r['ram']} RAM · 💾 {r['disks']}\n"
-                      f"⚡ {than(vs_current(r['mark']), f'your {CURRENT_SHORT}')} · "
-                      f"💵 {price_diff(r['usd'])}/mo vs now")
+            advice = f"Best speed per dollar: #{r['id']} {short_cpu(r['cpu'])}."
         else:
             advice = f"Same hardware as yours for ${CURRENT_USD - top['usd']:.2f}/mo less."
         body = ("\n\n".join(card(r) for r in (new + new_cheaper)[:5])
@@ -480,24 +518,35 @@ HOURLY_NOTE = f"Hetzner bills hourly: order, migrate, then cancel the {CURRENT_S
 
 
 def details(r):
-    return (f"#{r['id']} {r['cpu']} ({r['ct']}), {vs_current(r['mark'])} vs your {CURRENT_SHORT}, "
+    return (f"#{r['id']} {r['cpu']} ({r['ct']}), {speed(r)} vs your {CURRENT_SHORT}, "
             f"{vs_laptop(r['mark'])} vs laptop; {r['ram']}; {r['disks']}; "
             f"${r['usd']:.2f}/mo (€{r['eur']:.2f}) excl. VAT, {price_diff(r['usd'])} vs now; "
             f"{r['dc']}; next drop {r['drop']}\n{r['link']}")
 
 
 def card(r):
-    """One server as a short block of lines for phone notifications."""
+    """One server for a phone notification: one fact per line, this server vs yours."""
+    def gain(new, old):
+        return "same" if new == old else vs_current(new, old).lstrip("~")
     drop = r["drop"] if r["drop"] == "fixed price" else f"next drop {r['drop']}"
     lines = [f"❌ {r['why']}"] if r.get("why") else []
-    return "\n".join(lines + [
-        f"💻 #{r['id']} · {short_cpu(r['cpu'])} ({r['ct']})",
-        f"⚡ {than(vs_current(r['mark']), f'your {CURRENT_SHORT}')} · "
-        f"{than(vs_laptop(r['mark']), 'laptop')}",
-        f"🧠 {r['ram']} RAM · 💾 {r['disks']}",
-        f"💵 ${r['usd']:.2f}/mo (€{r['eur']:.2f}) · {price_diff(r['usd'])} vs now",
+    lines += [
+        f"💻 #{r['id']} · {short_cpu(r['cpu'])}",
+        f"💵 ${r['usd']:.2f}/mo ({price_diff(r['usd'])} vs your ${CURRENT_USD:.2f})",
+        "",
+        f"🧮 Cores: {r['ct']} (yours {CURRENT_CT})",
+        f"⚡ Multi-core: {r['mark']:,} vs {CURRENT_PASSMARK:,} ({gain(r['mark'], CURRENT_PASSMARK)})",
+    ]
+    if r.get("single"):
+        lines.append(f"🏃 Single-core: {r['single']:,} vs {CURRENT_SINGLE:,} "
+                     f"({gain(r['single'], CURRENT_SINGLE)})")
+    lines += [
+        f"🧠 RAM: {r.get('ram_gb', r['ram'])} GB {'ECC' if r.get('ecc') else 'no ECC'} "
+        f"(yours {CURRENT_RAM})",
+        f"💾 Disks: {r['disks']} (yours {CURRENT_DISKS})",
         f"📍 {r['dc']} · {drop}",
-    ])
+    ]
+    return "\n".join(lines)
 
 
 def short_cpu(name):
@@ -536,7 +585,7 @@ def suggestion(r):
             "at the same price" if d == 0 else f"while saving ${-d:.2f}/mo")
     return (f"Yes, switching from your {CURRENT_SHORT} is worth it now: #{r['id']} "
             f"({r['cpu']}, {r['ram']}, {r['disks']}) at ${r['usd']:.2f}/mo (€{r['eur']:.2f}) "
-            f"is {vs_current(r['mark'])} {cost}, and the best speed per dollar among the "
+            f"is {speed(r)} {cost}, and the best speed per dollar among the "
             f"{'laptop-speed-or-faster' if r['mark'] >= LAPTOP_PASSMARK else 'available'} upgrades.")
 
 
