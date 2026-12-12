@@ -47,7 +47,12 @@ CURRENT_SHORT = "3900"
 CURRENT_PASSMARK = 30500
 CURRENT_CT = "12/24"       # cores/threads
 CURRENT_RAM = "64 GB ECC"
+CURRENT_RAM_TYPE = "DDR4"
 CURRENT_DISKS = "2× 512 GB NVMe"
+CURRENT_CITY = "Helsinki"  # HEL1
+# Datacenter code prefix -> city, country (shown instead of e.g. "FSN1-DC10")
+LOCATIONS = {"FSN": ("Falkenstein", "Germany"), "NBG": ("Nuremberg", "Germany"),
+             "HEL": ("Helsinki", "Finland")}
 CURRENT_USD = 67.90        # per month excl. VAT, incl. IPv4
 # Also alert when the same server (Ryzen 9 3900, not the 3900X, 64 GB+ RAM,
 # 2+ NVMe SSDs of 512 GB+, no setup fee) is listed for less than CURRENT_USD.
@@ -409,8 +414,11 @@ def main():
                                        disks_text(drives.get("hdd") or [], "HDD")) if t) or "no disks"
         kind, mark, ct, single = cpu_info(name)
         # e.g. "GPU - GeForce GTX 1080" / "GPU -Nvidia RTX 4000 SFF Ada" in the details
-        gpus = [re.sub(r"^GPU\s*-\s*", "", x).strip()
-                for x in s.get("Details", {}).get("Information", []) if str(x).startswith("GPU")]
+        info = [str(x) for x in s.get("Details", {}).get("Information", [])]
+        gpus = [re.sub(r"^GPU\s*-\s*", "", x).strip() for x in info if x.startswith("GPU")]
+        # e.g. "2 x RAM 32768 MB DDR4" -> 2 sticks of 32 GB DDR4
+        ram_m = next((m for m in (re.search(r"(\d+)\s*x\s*RAM\s+(\d+)\s*MB\s*(DDR\d)?", x, re.I)
+                                  for x in info) if m), None)
         row = {
             "id": str(s["Id"]),
             "cpu": name,
@@ -422,6 +430,10 @@ def main():
             "ecc": bool(hw.get("RAM", {}).get("ecc")),
             "disks": disks,
             "gpu": ", ".join(gpus) or "none",
+            "ram_sticks": int(ram_m.group(1)) if ram_m else None,
+            "ram_stick_gb": int(ram_m.group(2)) // 1024 if ram_m else None,
+            "ram_type": (ram_m.group(3) or "").upper() if ram_m else "",
+            "dc_disks": any("datacenter" in d.lower() for d in drives_list(hw)),
             "usd": round(total_usd, 2),
             "eur": round(total_eur, 2),
             "dc": s.get("Details", {}).get("Datacenter", {}).get("Name", "?"),
@@ -555,29 +567,62 @@ def details(r):
             f"{r['dc']}; next drop {r['drop']}\n{r['link']}")
 
 
+def drives_list(hw):
+    return [str(d) for d in hw.get("Storage", {}).get("Disks", []) or []]
+
+
+def location(dc):
+    """'FSN1-DC10' -> ('Falkenstein', 'Germany'); unknown codes come back as-is."""
+    return LOCATIONS.get(dc[:3].upper(), (dc, ""))
+
+
 def card(r):
-    """One server for a phone notification: one fact per line, this server vs yours."""
+    """One server for a phone notification, in short blocks:
+    price, speed, hardware, where/when. Each line compares with your server."""
     def gain(new, old):
         return "same" if new == old else vs_current(new, old).lstrip("~")
-    drop = r["drop"] if r["drop"] == "fixed price" else f"next drop {r['drop']}"
+    vat = 1 + VAT_RATE
     lines = [f"❌ {r['why']}"] if r.get("why") else []
+
+    # price
     lines += [
         f"💻 #{r['id']} · {short_cpu(r['cpu'])}",
-        f"💵 ${r['usd']:.2f}/mo ({price_diff(r['usd'])} vs your ${CURRENT_USD:.2f})",
+        f"💵 ${r['usd']:.2f}/mo · {price_diff(r['usd'])} vs yours",
+        f"🧾 With VAT: ${r['usd'] * vat:.2f}/mo (yours ${CURRENT_USD * vat:.2f})",
         "",
-        f"🧮 Cores: {r['ct']} (yours {CURRENT_CT})",
-        f"⚡ Multi-core: {r['mark']:,} vs {CURRENT_PASSMARK:,} ({gain(r['mark'], CURRENT_PASSMARK)})",
     ]
+
+    # speed
+    lines.append(f"⚡ Multi-core: {gain(r['mark'], CURRENT_PASSMARK)} "
+                 f"({r['mark']:,} vs {CURRENT_PASSMARK:,})")
     if r.get("single"):
-        lines.append(f"🏃 Single-core: {r['single']:,} vs {CURRENT_SINGLE:,} "
-                     f"({gain(r['single'], CURRENT_SINGLE)})")
-    lines += [
-        f"🧠 RAM: {r.get('ram_gb', r['ram'])} GB {'ECC' if r.get('ecc') else 'no ECC'} "
-        f"(yours {CURRENT_RAM})",
-        f"💾 Disks: {r['disks']} (yours {CURRENT_DISKS})",
-        f"🎮 GPU: {r.get('gpu', 'none')} (yours none)",
-        f"📍 {r['dc']} · {drop}",
-    ]
+        lines.append(f"🏃 Single-core: {gain(r['single'], CURRENT_SINGLE)} "
+                     f"({r['single']:,} vs {CURRENT_SINGLE:,})")
+    lines += [f"🧮 Cores: {r['ct']} (yours {CURRENT_CT})", ""]
+
+    # hardware
+    ram_type = r.get("ram_type") or ""
+    ecc = "ECC" if r.get("ecc") else "no ECC"
+    lines.append(f"🧠 RAM: {r.get('ram_gb', r['ram'])} GB{' ' + ram_type if ram_type else ''}, {ecc}"
+                 f" (yours {CURRENT_RAM_TYPE} ECC)")
+    sticks, size = r.get("ram_sticks"), r.get("ram_stick_gb")
+    if sticks and size:
+        room = " · likely room for more" if sticks < 4 else ""
+        lines.append(f"🧩 {sticks}× {size} GB sticks{room}")
+    grade = ", datacenter-grade" if r.get("dc_disks") else ""
+    same = r["disks"] == CURRENT_DISKS and not grade
+    lines.append(f"💾 Disks: {r['disks']}{grade} "
+                 + ("(same as yours)" if same else f"(yours {CURRENT_DISKS})"))
+    gpu = r.get("gpu", "none")
+    lines += [f"🎮 GPU: {gpu}" + ("" if gpu == "none" else " (yours none)"), ""]
+
+    # where / when
+    city, country = location(r["dc"])
+    where = f"{city}, {country}" if country else city
+    lines.append(f"📍 {where} " + ("(same as yours)" if city == CURRENT_CITY
+                                    else f"(yours {CURRENT_CITY})"))
+    lines.append("🔒 Fixed price" if r["drop"] == "fixed price"
+                 else f"⏳ Price drops in {r['drop'].removeprefix('in ')}")
     return "\n".join(lines)
 
 
