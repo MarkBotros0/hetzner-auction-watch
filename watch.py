@@ -408,6 +408,9 @@ def main():
         disks = " + ".join(t for t in (disks_text(nvme), disks_text(sata, "SATA SSD"),
                                        disks_text(drives.get("hdd") or [], "HDD")) if t) or "no disks"
         kind, mark, ct, single = cpu_info(name)
+        # e.g. "GPU - GeForce GTX 1080" / "GPU -Nvidia RTX 4000 SFF Ada" in the details
+        gpus = [re.sub(r"^GPU\s*-\s*", "", x).strip()
+                for x in s.get("Details", {}).get("Information", []) if str(x).startswith("GPU")]
         row = {
             "id": str(s["Id"]),
             "cpu": name,
@@ -418,6 +421,7 @@ def main():
             "ram_gb": ram,
             "ecc": bool(hw.get("RAM", {}).get("ecc")),
             "disks": disks,
+            "gpu": ", ".join(gpus) or "none",
             "usd": round(total_usd, 2),
             "eur": round(total_eur, 2),
             "dc": s.get("Details", {}).get("Datacenter", {}).get("Name", "?"),
@@ -547,7 +551,7 @@ HOURLY_NOTE = f"Hetzner bills hourly: order, migrate, then cancel the {CURRENT_S
 def details(r):
     return (f"#{r['id']} {r['cpu']} ({r['ct']}), {speed(r)} vs your {CURRENT_SHORT}, "
             f"{vs_laptop(r['mark'])} vs laptop; {r['ram']}; {r['disks']}; "
-            f"${r['usd']:.2f}/mo (€{r['eur']:.2f}) excl. VAT, {price_diff(r['usd'])} vs now; "
+            f"GPU {r.get('gpu', 'none')}; ${r['usd']:.2f}/mo (€{r['eur']:.2f}) excl. VAT, {price_diff(r['usd'])} vs now; "
             f"{r['dc']}; next drop {r['drop']}\n{r['link']}")
 
 
@@ -571,6 +575,7 @@ def card(r):
         f"🧠 RAM: {r.get('ram_gb', r['ram'])} GB {'ECC' if r.get('ecc') else 'no ECC'} "
         f"(yours {CURRENT_RAM})",
         f"💾 Disks: {r['disks']} (yours {CURRENT_DISKS})",
+        f"🎮 GPU: {r.get('gpu', 'none')} (yours none)",
         f"📍 {r['dc']} · {drop}",
     ]
     return "\n".join(lines)
