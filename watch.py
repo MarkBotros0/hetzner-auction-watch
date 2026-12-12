@@ -28,10 +28,12 @@ import zoneinfo
 # ---------------------------------------------------------------- settings
 FEED_URL = "https://www.hetzner.com/_resources/app/data/app/live_data_sb.json"
 AUCTION_URL = "https://www.hetzner.com/sb/"
-# Already-notified servers are kept in Upstash Redis (connected to the Vercel
-# project as a Marketplace store) or, when that isn't configured, in a local file.
+# Already-notified servers are kept in Redis: a local server at REDIS_ADDR
+# ("host:port", the devbox's hetzner-watch-redis Docker container), else Upstash
+# Redis over REST (KV_REST_API_*, used by the old Vercel deploy), else a local file.
 STATE_FILE = "state.json"
 STATE_KEY = "hetzner-auction-watch:state"
+REDIS_ADDR = os.environ.get("REDIS_ADDR")
 REDIS_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
 REDIS_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN")
 
@@ -168,7 +170,10 @@ def log(msg):
 
 
 def redis(*command):
-    """Run one command through the Upstash Redis REST API, e.g. redis("GET", key)."""
+    """Run one Redis command, e.g. redis("GET", key): on the local server at REDIS_ADDR
+    if set, else through the Upstash Redis REST API."""
+    if REDIS_ADDR:
+        return local_redis(*command)
     req = urllib.request.Request(
         REDIS_URL, data=json.dumps(command).encode(), method="POST",
         headers={"Authorization": f"Bearer {REDIS_TOKEN}", "Content-Type": "application/json"},
@@ -177,8 +182,30 @@ def redis(*command):
         return json.load(r)["result"]
 
 
+def local_redis(*command):
+    """Minimal RESP client (no redis-py needed): one command, one string/int/nil reply."""
+    host, port = REDIS_ADDR.rsplit(":", 1)
+    parts = [str(c).encode() for c in command]
+    payload = b"*%d\r\n" % len(parts) + b"".join(b"$%d\r\n%s\r\n" % (len(p), p) for p in parts)
+    with socket.create_connection((host, int(port)), timeout=5) as s:
+        s.sendall(payload)
+        f = s.makefile("rb")
+        line = f.readline().rstrip(b"\r\n")
+        kind, rest = line[:1], line[1:].decode()
+        if kind == b"+":
+            return rest
+        if kind == b"-":
+            raise RuntimeError(f"redis: {rest}")
+        if kind == b":":
+            return int(rest)
+        if kind == b"$":
+            n = int(rest)
+            return None if n < 0 else f.read(n + 2)[:-2].decode()
+        raise RuntimeError(f"redis: unexpected reply {line!r}")
+
+
 def load_state():
-    if REDIS_URL:
+    if REDIS_ADDR or REDIS_URL:
         raw = redis("GET", STATE_KEY)
         state = json.loads(raw) if raw else {}
     else:
@@ -192,7 +219,7 @@ def load_state():
 
 
 def save_state(state):
-    if REDIS_URL:
+    if REDIS_ADDR or REDIS_URL:
         redis("SET", STATE_KEY, json.dumps(state, sort_keys=True))
         return
     with open(STATE_FILE, "w") as f:

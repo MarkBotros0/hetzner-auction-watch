@@ -1,7 +1,7 @@
 # Hetzner auction watch
 
-Checks the Hetzner Server Auction every minute: a cron job on the devbox (the
-Hetzner server itself) runs `watch.py`, and it sends a phone
+Checks the Hetzner Server Auction every 10 seconds: a once-a-minute cron job on the devbox (the
+Hetzner server itself) runs `watch.py` six times a minute, and it sends a phone
 notification (via ntfy) only when a new upgrade over the current server shows
 up, or the same server as the current one is listed for less than you pay.
 Once a day at 12:00 Cairo time (`REPORT_HOUR`) it also sends a **silent** note (ntfy `min` priority: no sound,
@@ -53,18 +53,24 @@ devbox's crontab; `app.py` and the Vercel project are kept but no longer called.
 
 2. **Settings.** `~/.config/devbox-crons/hetzner-auction-watch.env` (mode 600):
    - `NTFY_TOPIC`: your ntfy topic name
-   - `KV_REST_API_URL` / `KV_REST_API_TOKEN` (optional): the Upstash Redis store
-     that keeps already-notified servers. Without them state lives in `state.json`
-     (gitignored), and the first run may re-send alerts already sent.
+   - `REDIS_ADDR=127.0.0.1:6390`: the local Redis that keeps already-notified
+     servers, a Docker container started once with
+     `docker run -d --name hetzner-watch-redis --restart unless-stopped -p 127.0.0.1:6390:6379 -v hetzner-watch-redis:/data redis:7-alpine redis-server --appendonly yes --save 60 1`.
+     `watch.py` speaks the Redis protocol itself, so no pip package is needed.
+   - `KV_REST_API_URL` / `KV_REST_API_TOKEN` (optional, used only when `REDIS_ADDR` is
+     unset): the Upstash Redis store the Vercel deploy used until 2026-12-12; now commented out.
+   - With neither, state lives in `state.json` (gitignored), and the first run may
+     re-send alerts already sent.
 
 3. **Runner.** `~/.config/devbox-crons/hetzner-check.sh` loads that file and runs
-   `python3 -I watch.py` in this folder, and `crontab -e` calls it every minute:
+   `python3 -I watch.py` in this folder six times, 10 s apart (skipping a slot if the
+   previous check is still running), and `crontab -e` calls it every minute:
 
    ```
    * * * * * /home/mark/.config/devbox-crons/hetzner-check.sh >> /home/mark/logs/hetzner-watch.log 2>&1
    ```
 
-   A nightly crontab line trims the log to its last 20,000 lines.
+   A nightly crontab line trims the log to its last 120,000 lines (about a day).
 
 To test by hand: `python3 watch.py` for one check (it only prints the
 notification unless `NTFY_TOPIC` is set).
@@ -72,12 +78,13 @@ notification unless `NTFY_TOPIC` is set).
 ## Good to know
 
 - If the auction feed can't be fetched, the run stays silent: it logs
-  "Check failed" with the error and exits with status 1; the next minute's run tries again.
-- Already-notified servers are stored in Redis (key `hetzner-auction-watch:state`);
+  "Check failed" with the error and exits with status 1; the next check tries again.
+- Already-notified servers are stored in Redis (key `hetzner-auction-watch:state`;
+  `docker exec hetzner-watch-redis redis-cli GET hetzner-auction-watch:state` shows it);
   you get an alert again only if one gets $3+ cheaper. Delete the key to be
   alerted about everything again.
 - The daily note is sent by the first successful run at or after 12:00 Cairo
-  time, so a missed run only delays it by a minute. If ntfy refuses it (e.g.
+  time, so a missed run only delays it by a few seconds. If ntfy refuses it (e.g.
   `429` when its rate limit is hit), the failure is logged and the day is marked
   done, so it isn't retried every minute.
 - If a server with a CPU the script doesn't know fits the other rules, it's
