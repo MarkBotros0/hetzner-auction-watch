@@ -37,26 +37,29 @@ REDIS_ADDR = os.environ.get("REDIS_ADDR")
 REDIS_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
 REDIS_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN")
 
-# ---- CURRENT SERVER (bought 2026-10-06 from the Hetzner auction)
-# AMD Ryzen 9 3900 (12C/24T, PassMark ~30,500), 64 GB DDR4 ECC,
-# 2× 512 GB M.2 NVMe SSD, 1 Gbit Intel I210 NIC, HEL1.
-# $66.00 server + $1.90 IPv4 = $67.90/mo excl. VAT = $80.80/mo incl. 19% VAT.
-# About 18% faster than the laptop (i7-13700H, PassMark ~25,800).
-CURRENT_CPU = "Ryzen 9 3900"
-CURRENT_SHORT = "3900"
-CURRENT_PASSMARK = 30500
-CURRENT_CT = "12/24"       # cores/threads
-CURRENT_RAM = "64 GB ECC"
+# ---- CURRENT SERVER (Server Auction #3133036, bought 2026-12-14 from the Hetzner auction)
+# Intel Core i5-13500 (14C/20T, PassMark ~31,500), 64 GB DDR4 (2× 32 GB, no ECC),
+# 1× 2 TB + 2× 512 GB M.2 NVMe SSD, 1 Gbit RealTek NIC, HEL1-DC8.
+# $73.90/mo excl. VAT incl. IPv4 (€65.70) = $87.94/mo incl. 19% VAT.
+# About 22% faster than the laptop (i7-13700H, PassMark ~25,800).
+# It replaced a Ryzen 9 3900 (64 GB ECC, 2× 512 GB NVMe, HEL1, $67.90/mo).
+CURRENT_CPU = "Intel Core i5-13500"
+CURRENT_SHORT = "i5-13500"
+CURRENT_PASSMARK = 31500
+CURRENT_CT = "14/20"       # cores/threads
+CURRENT_RAM = "64 GB"
 CURRENT_RAM_TYPE = "DDR4"
-CURRENT_DISKS = "2× 512 GB NVMe"
+CURRENT_RAM_ECC = False
+CURRENT_DISKS = "2 TB + 512 GB + 512 GB NVMe"
 CURRENT_CITY = "Helsinki"  # HEL1
 # Datacenter code prefix -> city, country (shown instead of e.g. "FSN1-DC10")
 LOCATIONS = {"FSN": ("Falkenstein", "Germany"), "NBG": ("Nuremberg", "Germany"),
              "HEL": ("Helsinki", "Finland")}
-CURRENT_USD = 67.90        # per month excl. VAT, incl. IPv4
-# Also alert when the same server (Ryzen 9 3900, not the 3900X, 64 GB+ RAM,
+CURRENT_USD = 73.90        # per month excl. VAT, incl. IPv4
+# Also alert when the same server (i5-13500, not the 13500T/13500H, 64 GB+ RAM,
 # 2+ NVMe SSDs of 512 GB+, no setup fee) is listed for less than CURRENT_USD.
-SAME_CPU = re.compile(r"\bryzen 9 3900(?![\w])")
+# The extra 2 TB drive is not required.
+SAME_CPU = re.compile(r"\bi5-13500(?![\w])")
 SAME_MIN_RAM_GB = 64
 SAME_MIN_SSD_GB = 512
 
@@ -66,10 +69,10 @@ SAME_MIN_SSD_GB = 512
 # All prices shown are USD excl. VAT, with EUR in brackets.
 VAT_RATE = 0.19
 LAPTOP_PASSMARK = 25800    # Intel i7-13700H
-MIN_PASSMARK = CURRENT_PASSMARK + 1  # any CPU faster than the 3900
+MIN_PASSMARK = CURRENT_PASSMARK + 1  # any CPU faster than the i5-13500
 MIN_RAM_GB = 64            # no less than the current server
 MIN_NVME_COUNT = 2         # NVMe SSDs of any size - SATA SSDs and HDDs don't count
-MAX_TOTAL_USD = 80.00      # server + IPv4, per month, excl. VAT
+MAX_TOTAL_USD = 84.00      # server + IPv4, per month, excl. VAT (current $73.90 + ~$10)
 EUR_TO_USD = 1.115         # only used if the feed has no USD prices
 RENOTIFY_DROP_USD = 3.00   # notify again if a known server got this much cheaper
 TABLE_ROWS = 5
@@ -149,7 +152,7 @@ CPU_SINGLE = {
     "epyc 9354p": 3100, "epyc 4464p": 3900, "epyc 4564p": 3950,
     "xeon w-2295": 2700, "xeon gold 5412u": 2900,
 }
-CURRENT_SINGLE = CPU_SINGLE["ryzen 9 3900"]
+CURRENT_SINGLE = CPU_SINGLE["i5-13500"]
 
 try:
     LOCAL_TZ = zoneinfo.ZoneInfo(TIMEZONE)
@@ -324,7 +327,7 @@ def vs_laptop(mark):
 
 
 def than(phrase, who):
-    """'~3% faster' + 'your 3900' -> '3% faster than your 3900' ('the same as' when equal)."""
+    """'~3% faster' + 'your i5-13500' -> '3% faster than your i5-13500' ('the same as' when equal)."""
     phrase = phrase.lstrip("~")
     return f"{phrase} {'as' if phrase == 'about the same' else 'than'} {who}"
 
@@ -604,7 +607,7 @@ def card(r):
     ram_type = r.get("ram_type") or ""
     ecc = "ECC" if r.get("ecc") else "no ECC"
     lines.append(f"🧠 RAM: {r.get('ram_gb', r['ram'])} GB{' ' + ram_type if ram_type else ''}, {ecc}"
-                 f" (yours {CURRENT_RAM_TYPE} ECC)")
+                 f" (yours {CURRENT_RAM_TYPE}, {'ECC' if CURRENT_RAM_ECC else 'no ECC'})")
     sticks, size = r.get("ram_sticks"), r.get("ram_stick_gb")
     if sticks and size:
         room = " · likely room for more" if sticks < 4 else ""
