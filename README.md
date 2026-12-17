@@ -14,11 +14,12 @@ It is read-only: it never buys, reserves, cancels or logs in.
 
 ## Current server
 
-Server Auction #3133036, bought 2026-12-14: Intel Core i5-13500
-(14C/20T, PassMark ~31,500), 64 GB DDR4 (2× 32 GB, no ECC), 1× 2 TB + 2× 512 GB
-M.2 NVMe SSD, 1 Gbit RealTek NIC, HEL1-DC8. $73.90/mo excl. VAT incl. IPv4 (€65.70)
-= $87.94/mo incl. 19% VAT. About 22% faster than the laptop (i7-13700H, PassMark ~25,800).
-It replaced a Ryzen 9 3900 (64 GB ECC, 2× 512 GB NVMe, HEL1, $67.90/mo), which
+Server Auction, bought 2026-12-17: Intel Core i5-13500
+(14C/20T, PassMark ~31,500), 64 GB DDR4 (2× 32 GB, no ECC), 2× 512 GB
+M.2 NVMe SSD, NBG1 (Nuremberg, Germany). $64.90/mo excl. VAT incl. IPv4 (€57.70)
+= $77.23/mo incl. 19% VAT. About 22% faster than the laptop (i7-13700H, PassMark ~25,800).
+It replaced another i5-13500 (#3133036, 64 GB, 2 TB + 2× 512 GB NVMe, HEL1-DC8, $73.90/mo),
+which replaced a Ryzen 9 3900 (64 GB ECC, 2× 512 GB NVMe, HEL1, $67.90/mo), which
 replaced a Ryzen 7 PRO 1700X (FSN1, $61.90/mo).
 
 ## What counts as an upgrade
@@ -27,15 +28,15 @@ The goal is any upgrade over the i5-13500, however small. A server matches when 
 
 - a CPU faster than the i5-13500 (PassMark above ~31,500), by any margin; slower ones (old i7/Xeon E3/E-2xxx/Ryzen 5 3600/Ryzen 7 1700X etc.) are skipped
 - 64 GB+ RAM, 2+ NVMe SSDs of any size (SATA SSDs and HDDs don't count)
-- no setup fee, total ≤ $84/month excl. VAT including the IPv4 address
+- no setup fee, total ≤ $75/month excl. VAT including the IPv4 address
 
 You're also alerted when the **same server as yours** (i5-13500, 64 GB+ RAM,
-2+ NVMe SSDs of 512 GB+, no setup fee; the extra 2 TB drive isn't required) is
-listed for less than $73.90/mo.
+2+ NVMe SSDs of 512 GB+, no setup fee) is
+listed for less than $64.90/mo.
 
 **Prices:** the auction list shows prices excl. VAT and already including
 IPv4; the order page adds 19% VAT. Everything the watcher shows is USD excl.
-VAT (EUR in brackets), plus the difference vs. the current $73.90 (e.g. "+$6.40/mo").
+VAT (EUR in brackets), plus the difference vs. the current $64.90 (e.g. "+$6.40/mo").
 
 Every run also returns a table of the top 5 compatible upgrades, with speed
 vs. the i5-13500 and the price difference. When there is no upgrade, it shows the cheapest near-miss (a server

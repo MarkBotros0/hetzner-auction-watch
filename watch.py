@@ -37,12 +37,12 @@ REDIS_ADDR = os.environ.get("REDIS_ADDR")
 REDIS_URL = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
 REDIS_TOKEN = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN")
 
-# ---- CURRENT SERVER (Server Auction #3133036, bought 2026-12-14 from the Hetzner auction)
+# ---- CURRENT SERVER (bought 2026-12-17 from the Hetzner Server Auction)
 # Intel Core i5-13500 (14C/20T, PassMark ~31,500), 64 GB DDR4 (2× 32 GB, no ECC),
-# 1× 2 TB + 2× 512 GB M.2 NVMe SSD, 1 Gbit RealTek NIC, HEL1-DC8.
-# $73.90/mo excl. VAT incl. IPv4 (€65.70) = $87.94/mo incl. 19% VAT.
+# 2× 512 GB M.2 NVMe SSD, NBG1 (Nuremberg, Germany).
+# $64.90/mo excl. VAT incl. IPv4 (€57.70) = $77.23/mo incl. 19% VAT.
 # About 22% faster than the laptop (i7-13700H, PassMark ~25,800).
-# It replaced a Ryzen 9 3900 (64 GB ECC, 2× 512 GB NVMe, HEL1, $67.90/mo).
+# It replaced another i5-13500 (#3133036, 64 GB, 2 TB + 2× 512 GB NVMe, HEL1, $73.90/mo).
 CURRENT_CPU = "Intel Core i5-13500"
 CURRENT_SHORT = "i5-13500"
 CURRENT_PASSMARK = 31500
@@ -50,15 +50,14 @@ CURRENT_CT = "14/20"       # cores/threads
 CURRENT_RAM = "64 GB"
 CURRENT_RAM_TYPE = "DDR4"
 CURRENT_RAM_ECC = False
-CURRENT_DISKS = "2 TB + 512 GB + 512 GB NVMe"
-CURRENT_CITY = "Helsinki"  # HEL1
+CURRENT_DISKS = "2× 512 GB NVMe"
+CURRENT_CITY = "Nuremberg"  # NBG1
 # Datacenter code prefix -> city, country (shown instead of e.g. "FSN1-DC10")
 LOCATIONS = {"FSN": ("Falkenstein", "Germany"), "NBG": ("Nuremberg", "Germany"),
              "HEL": ("Helsinki", "Finland")}
-CURRENT_USD = 73.90        # per month excl. VAT, incl. IPv4
+CURRENT_USD = 64.90        # per month excl. VAT, incl. IPv4
 # Also alert when the same server (i5-13500, not the 13500T/13500H, 64 GB+ RAM,
 # 2+ NVMe SSDs of 512 GB+, no setup fee) is listed for less than CURRENT_USD.
-# The extra 2 TB drive is not required.
 SAME_CPU = re.compile(r"\bi5-13500(?![\w])")
 SAME_MIN_RAM_GB = 64
 SAME_MIN_SSD_GB = 512
@@ -72,7 +71,7 @@ LAPTOP_PASSMARK = 25800    # Intel i7-13700H
 MIN_PASSMARK = CURRENT_PASSMARK + 1  # any CPU faster than the i5-13500
 MIN_RAM_GB = 64            # no less than the current server
 MIN_NVME_COUNT = 2         # NVMe SSDs of any size - SATA SSDs and HDDs don't count
-MAX_TOTAL_USD = 84.00      # server + IPv4, per month, excl. VAT (current $73.90 + ~$10)
+MAX_TOTAL_USD = 75.00      # server + IPv4, per month, excl. VAT (current $64.90 + ~$10)
 EUR_TO_USD = 1.115         # only used if the feed has no USD prices
 RENOTIFY_DROP_USD = 3.00   # notify again if a known server got this much cheaper
 TABLE_ROWS = 5
@@ -446,7 +445,7 @@ def main():
         if SAME_CPU.search(norm_cpu(name)):
             if (ram >= SAME_MIN_RAM_GB and setup == 0 and round(total_usd, 2) < CURRENT_USD
                     and len([d for d in nvme if d >= SAME_MIN_SSD_GB]) >= MIN_NVME_COUNT):
-                cheaper.append(dict(row, mark=CURRENT_PASSMARK, ct="12/24"))
+                cheaper.append(dict(row, mark=CURRENT_PASSMARK, ct=CURRENT_CT))
             continue
         if kind == "excluded":
             continue
